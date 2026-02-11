@@ -67,7 +67,22 @@ def health_check():
 
 @app.post("/chat")
 async def chats(request: ChatRequest, user=Depends(get_current_user)):
+    # Cost per generation (e.g., 1 credit)
+    COST = 1
+    response = supabase.rpc(
+        "deduct_credits", {"user_id": user.user.id, "cost": COST}
+    ).execute()
+
+    result = response.data
+
+    if not result or not result.get("success"):
+        # STOP HERE if they are broke
+        raise HTTPException(
+            status_code=402,  # Payment Required
+            detail=f"Insufficient credits. Balance: {result.get('balance', 0)}",
+        )
     try:
+
         reply = chat_with_agent(
             user_id=user.user.id,
             session_id=request.session_id,
@@ -78,7 +93,11 @@ async def chats(request: ChatRequest, user=Depends(get_current_user)):
         )
     except Exception as e:
         # It's helpful to print the error to console for debugging
-        print(f"Error: {e}")
+        print(f"Generation failed: {e}. Refunding user...")
+        supabase.rpc('increment_credits', {
+            'user_id': user.id, 
+            'credit_amount': COST
+        }).execute()
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -188,6 +207,7 @@ def get_user_details(user=Depends(get_current_user)):
 # Payments Webhook
 PAYSTACK_SECRET_KEY = "sk_test_ff704bf53a074fbeb8561f523f3d4f55da76111c"  # Get this from Paystack Dashboard
 
+
 @app.post("/webhook/paystack")
 async def paystack_webhook(request: Request, x_paystack_signature: str = Header(None)):
     print("----- WEBHOOK RECEIVED -----")
@@ -217,31 +237,31 @@ async def paystack_webhook(request: Request, x_paystack_signature: str = Header(
         credits_to_add = 0
 
         # --- 1. Check Fixed Plans first (Exact Matches) ---
-        if amount_paid == 75000:      # ₦750
+        if amount_paid == 75000:  # ₦750
             credits_to_add = 5
-        elif amount_paid == 150000:   # ₦1,500
+        elif amount_paid == 150000:  # ₦1,500
             credits_to_add = 10
-        elif amount_paid == 250000:   # ₦2,500
+        elif amount_paid == 250000:  # ₦2,500
             credits_to_add = 20
-        elif amount_paid == 500000:   # ₦5,000
+        elif amount_paid == 500000:  # ₦5,000
             credits_to_add = 40
         elif amount_paid == 1000000:  # ₦10,000
             credits_to_add = 100
-        
+
         # --- 2. Handle Custom Amounts (Dynamic Calculation) ---
         else:
             # We work backwards from the cheapest rate to the most expensive
-            
+
             # Scenario A: Bulk (100+ credits at ₦100/credit)
             # 100 credits * 100 naira = 10,000 naira
             if amount_naira >= 10000:
                 credits_to_add = int(amount_naira / 100)
-            
+
             # Scenario B: Mid-range (20-99 credits at ₦125/credit)
             # 20 credits * 125 naira = 2,500 naira
             elif amount_naira >= 2500:
                 credits_to_add = int(amount_naira / 125)
-            
+
             # Scenario C: Small (5-19 credits at ₦150/credit)
             # Minimum 5 credits * 150 naira = 750 naira
             else:
@@ -251,7 +271,7 @@ async def paystack_webhook(request: Request, x_paystack_signature: str = Header(
         if credits_to_add < 5:
             print(f"⚠️ Payment of ₦{amount_naira} was too low for minimum credits.")
             # Optional: You could choose to give them 0 or floor it to 5 if close enough
-            
+
         print(credits_to_add)
 
         if credits_to_add > 0:
@@ -260,7 +280,7 @@ async def paystack_webhook(request: Request, x_paystack_signature: str = Header(
             # Better: Pass 'user_id' in Paystack 'metadata' during initialization
             metadata = data["data"].get("metadata", {})
             user_id = None
-            
+
             if "custom_fields" in metadata:
                 for field in metadata["custom_fields"]:
                     if field.get("variable_name") == "user_id":
@@ -270,9 +290,9 @@ async def paystack_webhook(request: Request, x_paystack_signature: str = Header(
             # 4. Fallback: Check if it was sent as a direct key (just in case)
             if not user_id:
                 user_id = metadata.get("user_id")
-            
+
             print(user_id)
-            
+
             if user_id:
                 print(f"Attempting to credit User: {user_id}")
 
