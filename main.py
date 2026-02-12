@@ -75,6 +75,7 @@ async def chats(request: ChatRequest, user=Depends(get_current_user)):
 
     result = response.data
 
+
     if not result or not result.get("success"):
         # STOP HERE if they are broke
         raise HTTPException(
@@ -205,103 +206,107 @@ def get_user_details(user=Depends(get_current_user)):
 
 
 # Payments Webhook
-PAYSTACK_SECRET_KEY = "sk_test_ff704bf53a074fbeb8561f523f3d4f55da76111c"  # Get this from Paystack Dashboard
+PAYSTACK_SECRET_KEY = os.getenv("PAYSTACK_SECRET_KEY")  # Get this from Paystack Dashboard
 
 
 @app.post("/webhook/paystack")
-async def paystack_webhook(request: Request, x_paystack_signature: str = Header(None)):
-    print("----- WEBHOOK RECEIVED -----")
-    print("Headers:", request.headers)
-    # 1. Get raw body for verification
-    body = await request.body()
-    print("Raw Body:", body)
+async def paystack_webhook(
+    request: Request, 
+    # Use alias to ensure we catch the header correctly
+    x_paystack_signature: str = Header(default=None, alias="x-paystack-signature")
+):
+    try:
+        print("----- WEBHOOK RECEIVED -----")
+        
+        # 1. READ RAW BODY
+        body = await request.body()
+        
+        # 2. VERIFY SIGNATURE
+        if not PAYSTACK_SECRET_KEY:
+             print("❌ Error: PAYSTACK_SECRET_KEY is missing from environment variables.")
+             raise HTTPException(status_code=500, detail="Server Configuration Error")
 
-    # 2. Verify Signature (Security)
-    hash = hmac.new(
-        PAYSTACK_SECRET_KEY.encode("utf-8"), msg=body, digestmod=hashlib.sha512
-    ).hexdigest()
+        # Create hash (avoid using variable name 'hash' as it shadows python built-in)
+        computed_hash = hmac.new(
+            PAYSTACK_SECRET_KEY.encode("utf-8"), 
+            msg=body, 
+            digestmod=hashlib.sha512
+        ).hexdigest()
 
-    if hash != x_paystack_signature:
-        raise HTTPException(status_code=401, detail="Invalid signature")
+        if computed_hash != x_paystack_signature:
+            print(f"❌ Signature Mismatch! \nExpected: {computed_hash} \nReceived: {x_paystack_signature}")
+            raise HTTPException(status_code=401, detail="Invalid signature")
 
-    # 3. Process the event
-    data = json.loads(body)
+        print("✅ Signature Verified. Processing...")
 
-    if data["event"] == "charge.success":
-        user_email = data["data"]["customer"]["email"]
-        amount_paid = data["data"]["amount"]  # In Kobo (e.g., 250000 for ₦2500)
-        print("Amount Paid: " + str(amount_paid))
+        # 3. PARSE DATA
+        data = json.loads(body)
 
-        # Define credit mapping (Example: ₦2500 = 20 credits)
-        amount_naira = amount_paid / 100
-        credits_to_add = 0
+        if data["event"] == "charge.success":
+            user_email = data["data"]["customer"]["email"]
+            amount_paid = data["data"]["amount"] 
+            
+            # --- CREDIT LOGIC ---
+            amount_naira = amount_paid / 100
+            credits_to_add = 0
 
-        # --- 1. Check Fixed Plans first (Exact Matches) ---
-        if amount_paid == 75000:  # ₦750
-            credits_to_add = 5
-        elif amount_paid == 150000:  # ₦1,500
-            credits_to_add = 10
-        elif amount_paid == 250000:  # ₦2,500
-            credits_to_add = 20
-        elif amount_paid == 500000:  # ₦5,000
-            credits_to_add = 40
-        elif amount_paid == 1000000:  # ₦10,000
-            credits_to_add = 100
-
-        # --- 2. Handle Custom Amounts (Dynamic Calculation) ---
-        else:
-            # We work backwards from the cheapest rate to the most expensive
-
-            # Scenario A: Bulk (100+ credits at ₦100/credit)
-            # 100 credits * 100 naira = 10,000 naira
-            if amount_naira >= 10000:
-                credits_to_add = int(amount_naira / 100)
-
-            # Scenario B: Mid-range (20-99 credits at ₦125/credit)
-            # 20 credits * 125 naira = 2,500 naira
-            elif amount_naira >= 2500:
-                credits_to_add = int(amount_naira / 125)
-
-            # Scenario C: Small (5-19 credits at ₦150/credit)
-            # Minimum 5 credits * 150 naira = 750 naira
+            # Exact Matches
+            if amount_paid == 75000: credits_to_add = 5
+            elif amount_paid == 150000: credits_to_add = 10
+            elif amount_paid == 250000: credits_to_add = 20
+            elif amount_paid == 500000: credits_to_add = 40
+            elif amount_paid == 1000000: credits_to_add = 100
+            # Dynamic Calculation
             else:
-                credits_to_add = int(amount_naira / 150)
+                if amount_naira >= 10000: credits_to_add = int(amount_naira / 100)
+                elif amount_naira >= 2500: credits_to_add = int(amount_naira / 125)
+                else: credits_to_add = int(amount_naira / 150)
 
-        # Safety Check: Ensure they didn't pay too little (e.g. ₦100)
-        if credits_to_add < 5:
-            print(f"⚠️ Payment of ₦{amount_naira} was too low for minimum credits.")
-            # Optional: You could choose to give them 0 or floor it to 5 if close enough
+            print(f"💰 Amount: ₦{amount_naira} -> Credits: {credits_to_add}")
 
-        print(credits_to_add)
+            if credits_to_add > 0:
+                # --- EXTRACT USER_ID ---
+                metadata = data["data"].get("metadata", {})
+                user_id = None
 
-        if credits_to_add > 0:
-            # 4. Update Supabase
-            # We use the email to find the user since Paystack returns it
-            # Better: Pass 'user_id' in Paystack 'metadata' during initialization
-            metadata = data["data"].get("metadata", {})
-            user_id = None
+                # Check custom_fields (Legacy/Paystack UI)
+                if "custom_fields" in metadata:
+                    for field in metadata["custom_fields"]:
+                        if field.get("variable_name") == "user_id":
+                            user_id = field.get("value")
+                            break
+                
+                # Check direct key (Modern/JS)
+                if not user_id:
+                    user_id = metadata.get("user_id")
 
-            if "custom_fields" in metadata:
-                for field in metadata["custom_fields"]:
-                    if field.get("variable_name") == "user_id":
-                        user_id = field.get("value")
-                        break
+                if not user_id:
+                    print(f"⚠️ Payment successful but NO user_id found in metadata. Email: {user_email}")
+                    # You might want to log this to a 'failed_credits' table to fix manually later
+                    return {"status": "success", "message": "No user_id found"}
 
-            # 4. Fallback: Check if it was sent as a direct key (just in case)
-            if not user_id:
-                user_id = metadata.get("user_id")
+                print(f"🔄 Crediting User: {user_id}")
 
-            print(user_id)
+                # --- UPDATE DB (Supabase) ---
+                # Added try/except specifically for DB call
+                try:
+                    response = supabase_admin.rpc(
+                        "increment_credits",
+                        {"user_id": user_id, "credit_amount": credits_to_add},
+                    ).execute()
+                    print("✅ Database Updated Successfully")
+                except Exception as db_error:
+                    print(f"❌ Database Error: {str(db_error)}")
+                    # We still return success to Paystack so they stop retrying, 
+                    # but you should have error logging here (Sentry, etc.)
+                    return {"status": "success", "message": "Database error"}
 
-            if user_id:
-                print(f"Attempting to credit User: {user_id}")
+        return {"status": "success"}
 
-            supabase_admin.rpc(
-                "increment_credits",
-                {"user_id": user_id, "credit_amount": credits_to_add},
-            ).execute()
-
-    return {"status": "success"}
+    except Exception as e:
+        print(f"❌ CRITICAL ERROR: {str(e)}")
+        # If it's a code error, we return 500 so Paystack retries later
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # --- 4. RUNNER (For debugging) ---
