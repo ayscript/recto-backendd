@@ -77,12 +77,6 @@ Import fonts using @import inside the <style> block.
 
 Apply type hierarchy (Bold headlines, readable body).
 
-Imagery Rules
-
-Use stock images when realism is essential.
-
-Otherwise, create abstract, geometric, or gradient-based compositions.
-
 💎 ICONOGRAPHY RULES (MANDATORY)
 You must use Google Material Symbols for all icons (phone, email, location, arrows, etc.). Since this is a Canvas, you MUST treat icons as Text Fonts, not images.
 
