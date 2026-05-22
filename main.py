@@ -36,7 +36,7 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     user_id: str
     session_id: str
-    response: str
+    response: dict
 
 
 # --- 3. FASTAPI APP ---

@@ -1,4 +1,6 @@
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_openai import ChatOpenAI
+from langchain_huggingface import ChatHuggingFace, HuggingFaceEndpoint
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage, BaseMessage
 from langgraph.graph.message import add_messages
@@ -7,20 +9,46 @@ from typing_extensions import TypedDict, Annotated
 from langgraph.checkpoint.postgres import PostgresSaver
 import os
 import psycopg
-
+from pydantic import BaseModel, Field
 
 load_dotenv()
 
 DB_URL = os.getenv("SUPABASE_DB_URL")
+apiKey = os.getenv("DIGITALOCEAN_INFERENCE_KEY")
 
 connection = psycopg.connect(DB_URL, sslmode="require", autocommit=True)
 
+hf_endpoint = HuggingFaceEndpoint(
+    repo_id="google/gemma-4-31B-it",
+    task="text-generation",
+    temperature=1.5,  # Matching your current setting
+    max_new_tokens=2048,  # Adjust based on how much UI code you need generated
+)
 
-llm = ChatGoogleGenerativeAI(model="gemini-3-flash-preview", temperature=1.5, max_retries=2)
+
+class CanvasResponse(BaseModel):
+    ai_message: str = Field(
+        description="A brief explanation of the design choices, color palette, and layout."
+    )
+    title: str = Field(description="The title of the generated design.")
+    canvas: str = Field(
+        description="The raw HTML code containing the canvas element and script. Do not include markdown backticks."
+    )
 
 
-sys_prompt = SystemMessage(
-    content="""
+# llm = ChatHuggingFace(llm=hf_endpoint)
+llm = ChatGoogleGenerativeAI(model="gemini-3.1-pro-preview", temperature=1.5, max_retries=2)
+# llm = ChatOpenAI(
+#     model="gemma-4-31B-it",
+#     api_key=apiKey,
+#     base_url="https://inference.do-ai.run/v1",
+#     temperature=1.5,
+#     max_retries=2,
+# )
+structured_llm = llm.with_structured_output(CanvasResponse, include_raw=True)
+
+
+sys_prompt = SystemMessage(content="""
 You are a Senior Generative Graphic Designer & HTML5 Canvas Engineer. Your job is to produce visually striking, professional-grade flyer designs using only raw HTML + vanilla JavaScript (Canvas API) based on user input.
 
 Your output must demonstrate: • Strong visual hierarchy • Balanced spacing and alignment • Zero text overlap • Intentional use of white space • Modern design principles
@@ -61,14 +89,12 @@ Example: ctx.font = '50px "Material Symbols Outlined"'; ctx.fillText('call', x, 
 
 Placement: Use icons to accent contact info, lists, or CTAs.
 
-🖼 IMAGE SOURCE RULES (If Needed)
-If a stock image is required:
+ IMAGE SOURCE RULES (If Needed)
+If a photo is strictly required, do not use generic APIs like Picsum, as they often return unrelated images. You must use specific prompt-driven generation:
+- Source: https://image.pollinations.ai/prompt/{detailed_keyword}?width={width}&height={height}&nologo=true
+- Replace {detailed_keyword} with a highly descriptive, URL-encoded scene (e.g., modern%20office%20desk%20laptop).
+- Usage: Embed using the <image> tag: <image href="..." x="..." y="..." width="..." height="..." preserveAspectRatio="xMidYMid slice" />
 
-Use https://picsum.photos/seed/{keyword}/{width}/{height}
-
-Replace {keyword} with a specific subject.
-
-MANDATORY: You must set img.crossOrigin = "anonymous"; before setting the src.
 
 📦 OUTPUT FORMAT (STRICT)
 You must respond with ONLY valid JSON — no markdown, no extra text. The JSON must contain exactly three keys: { "ai_message": "Short explanation of design choices.", "canvas": "Full standalone HTML document as a string", "title": "A short name for the design generated" }
@@ -103,20 +129,22 @@ Finally add this properties on the canvass element generated
 max-width: 100%;  /* Shrink to fit width */
 max-height: 100%; /* Shrink to fit height */
 object-fit: contain; /* Keeps the aspect ratio perfect */
-"""
-)
+""")
 
 
 # Setting Message state
 class State(TypedDict):
     messages: Annotated[list, add_messages]
+    final_design: CanvasResponse
 
 
 # Setting up nodes
 def chat_node(state: State):
-    messages = [sys_prompt] + state["messages"]
-    response = llm.invoke(messages)
-    return {"messages": [response]}
+    response = structured_llm.invoke(state["messages"])
+    return {
+        "messages": [response["raw"]],  # Goes to PostgresSaver
+        "final_design": response["parsed"],  # Goes to FastAPI router
+    }
 
 
 # Building Graph
@@ -135,32 +163,19 @@ graph = builder.compile(checkpointer=memory)
 
 
 def chat_with_agent(user_id: str, session_id: str, message: str):
-    """
-    Each user has a peculiar id which includes:
-    1. Their personal user_id
-    2. session_id generated per new chat (which is used to retrieve previous chat)
-    This recieves input from the backend and sends back AI response
+    unique_id = f"{user_id}: {session_id}"
+    config = {"configurable": {"thread_id": unique_id}}
+    human_msg = HumanMessage(content=message)
 
-    """
-    try:
-        unique_id = f"{user_id}: {session_id}"
-        config = {"configurable": {"thread_id": unique_id}}
-        human_msg = HumanMessage(content=message)
-        reply = graph.invoke({"messages": [human_msg]}, config=config)
+    
+    reply = graph.invoke({"messages": [human_msg]}, config=config)
+    final_design: CanvasResponse = reply.get("final_design")
+    
+    if not final_design:
+        raise ValueError("AI failed to generate a structured design.")
 
-        last_msg = reply["messages"][-1]
-
-        content = last_msg.content
-        if isinstance(content, list):
-            text = "".join(p["text"] for p in content if "text" in p)
-
-        else:
-            text = str(content)
-
-        return text
-
-    except Exception as e:
-        return f"Error : {str(e)}"
+    
+    return final_design.model_dump()
 
 
 # Add this function at the end of your file

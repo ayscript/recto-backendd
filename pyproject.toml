@@ -16,4 +16,6 @@ dependencies = [
     "pip>=26.0",
     "psycopg[binary,pool]>=3.3.2",
     "uvicorn>=0.40.0",
+    "langchain-openai>=1.1.9",
+    "langchain-huggingface>=1.2.1",
 ]
