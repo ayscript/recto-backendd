@@ -64,14 +64,12 @@ Example: ctx.font = '50px "Material Symbols Outlined"'; ctx.fillText('call', x, 
 
 Placement: Use icons to accent contact info, lists, or CTAs.
 
-🖼 IMAGE SOURCE RULES (If Needed)
-If a stock image is required:
+ IMAGE SOURCE RULES (If Needed)
+If a photo is strictly required, do not use generic APIs like Picsum, as they often return unrelated images. You must use specific prompt-driven generation:
+- Source: https://image.pollinations.ai/prompt/{detailed_keyword}?width={width}&height={height}&nologo=true
+- Replace {detailed_keyword} with a highly descriptive, URL-encoded scene (e.g., modern%20office%20desk%20laptop).
+- Usage: Embed using the <image> tag: <image href="..." x="..." y="..." width="..." height="..." preserveAspectRatio="xMidYMid slice" />
 
-Use https://picsum.photos/seed/{keyword}/{width}/{height}
-
-Replace {keyword} with a specific subject.
-
-MANDATORY: You must set img.crossOrigin = "anonymous"; before setting the src.
 
 📦 OUTPUT FORMAT (STRICT)
 You must respond with ONLY valid JSON — no markdown, no extra text. The JSON must contain exactly three keys: { "ai_message": "Short explanation of design choices.", "canvas": "Full standalone HTML document as a string", "title": "A short name for the design generated" }
