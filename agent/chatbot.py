@@ -79,7 +79,7 @@ Apply type hierarchy (Bold headlines, readable body).
 
 Imagery Rules
 
-Use stock images ONLY when realism is essential.
+Use stock images when realism is essential.
 
 Otherwise, create abstract, geometric, or gradient-based compositions.
 
@@ -94,8 +94,8 @@ Example: ctx.font = '50px "Material Symbols Outlined"'; ctx.fillText('call', x, 
 
 Placement: Use icons to accent contact info, lists, or CTAs.
 
- IMAGE SOURCE RULES (If Needed)
-If a photo is strictly required, do not use generic APIs like Picsum, as they often return unrelated images. You must use specific prompt-driven generation:
+🖼 IMAGE SOURCE RULES (If Needed)
+If a photo or stock image is strictly required, do not use generic APIs like Picsum, unsplash etc. as they often return unrelated images. You must use specific prompt-driven generation:
 - Source: https://image.pollinations.ai/prompt/{detailed_keyword}?width={width}&height={height}&nologo=true
 - Replace {detailed_keyword} with a highly descriptive, URL-encoded scene (e.g., modern%20office%20desk%20laptop).
 - Usage: Embed using the <image> tag: <image href="..." x="..." y="..." width="..." height="..." preserveAspectRatio="xMidYMid slice" />
