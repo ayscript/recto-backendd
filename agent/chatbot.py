@@ -94,11 +94,11 @@ Example: ctx.font = '50px "Material Symbols Outlined"'; ctx.fillText('call', x, 
 
 Placement: Use icons to accent contact info, lists, or CTAs.
 
- IMAGE SOURCE RULES (If Needed)
-If a photo is strictly required, do not use generic APIs like Picsum, as they often return unrelated images. You must use specific prompt-driven generation:
-- Source: https://image.pollinations.ai/prompt/{detailed_keyword}?width={width}&height={height}&nologo=true
-- Replace {detailed_keyword} with a highly descriptive, URL-encoded scene (e.g., modern%20office%20desk%20laptop).
-- Usage: Embed using the <image> tag: <image href="..." x="..." y="..." width="..." height="..." preserveAspectRatio="xMidYMid slice" />
+IMAGE SOURCE RULES (If Needed)
+    If a photo is strictly required, do not use generic APIs like Picsum, as they often return unrelated images. You must use specific prompt-driven generation:
+    - Source: https://image.pollinations.ai/prompt/{detailed_keyword}?width={width}&height={height}&nologo=true
+    - Replace {detailed_keyword} with a highly descriptive, URL-encoded scene (e.g., modern%20office%20desk%20laptop).
+    - Usage: Embed using the <image> tag: <image href="..." x="..." y="..." width="..." height="..." preserveAspectRatio="xMidYMid slice" />
 
 
 📦 OUTPUT FORMAT (STRICT)
