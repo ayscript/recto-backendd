@@ -29,7 +29,7 @@ hf_endpoint = HuggingFaceEndpoint(
 
 # llm = ChatGoogleGenerativeAI(model="gemini-3.1-flash-lite-preview", temperature=1.5, max_retries=2)
 
-llm = ChatGoogleGenerativeAI(model="gemini-3.1-flash-preview", temperature=1.5, max_retries=2)
+llm = ChatGoogleGenerativeAI(model="gemini-3.1-pro-preview", temperature=1.5, max_retries=2)
 
 class CanvasResponse(BaseModel):
     ai_message: str = Field(
