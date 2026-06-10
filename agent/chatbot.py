@@ -41,14 +41,14 @@ class CanvasResponse(BaseModel):
     )
 
 
-# llm = ChatHuggingFace(llm=hf_endpoint)
+llm = ChatHuggingFace(llm=hf_endpoint)
 # llm = ChatGoogleGenerativeAI(model="gemini-3.1-pro-preview", temperature=1.5, max_retries=2)
-llm = ChatOpenAI(
-    model="deepseek-ai/deepseek-v4-pro",
-    api_key=apiKey,
-    base_url="https://integrate.api.nvidia.com/v1",
-    temperature=1.5
- )
+# llm = ChatOpenAI(
+#     model="deepseek-ai/deepseek-v4-pro",
+#     api_key=apiKey,
+#     base_url="https://integrate.api.nvidia.com/v1",
+#     temperature=1.5
+#  )
 structured_llm = llm.with_structured_output(CanvasResponse, include_raw=True)
 
 
