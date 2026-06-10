@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 load_dotenv()
 
 DB_URL = os.getenv("SUPABASE_DB_URL")
-apiKey = os.getenv("DIGITALOCEAN_INFERENCE_KEY")
+apiKey = os.getenv("NVIDIA_API_KEY")
 
 connection = psycopg.connect(DB_URL, sslmode="require", autocommit=True)
 
@@ -42,14 +42,13 @@ class CanvasResponse(BaseModel):
 
 
 # llm = ChatHuggingFace(llm=hf_endpoint)
-llm = ChatGoogleGenerativeAI(model="gemini-3.1-pro-preview", temperature=1.5, max_retries=2)
-# llm = ChatOpenAI(
-#     model="gemma-4-31B-it",
-#     api_key=apiKey,
-#     base_url="https://inference.do-ai.run/v1",
-#     temperature=1.5,
-#     max_retries=2,
-# )
+# llm = ChatGoogleGenerativeAI(model="gemini-3.1-pro-preview", temperature=1.5, max_retries=2)
+llm = ChatOpenAI(
+    model="deepseek-ai/deepseek-v4-pro",
+    api_key=apiKey,
+    base_url="https://inference.do-ai.run/v1",
+    temperature=1.5
+ )
 structured_llm = llm.with_structured_output(CanvasResponse, include_raw=True)
 
 
