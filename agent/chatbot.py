@@ -29,7 +29,7 @@ hf_endpoint = HuggingFaceEndpoint(
 
 # llm = ChatGoogleGenerativeAI(model="gemini-3.1-flash-lite-preview", temperature=1.5, max_retries=2)
 
-llm = ChatGoogleGenerativeAI(model="gemini-3.1-pro-preview", temperature=1.5, max_retries=2)
+# llm = ChatGoogleGenerativeAI(model="gemini-3.1-pro-preview", temperature=1.5, max_retries=2)
 
 class CanvasResponse(BaseModel):
     ai_message: str = Field(
@@ -46,7 +46,7 @@ class CanvasResponse(BaseModel):
 llm = ChatOpenAI(
     model="deepseek-ai/deepseek-v4-pro",
     api_key=apiKey,
-    base_url="https://inference.do-ai.run/v1",
+    base_url="https://integrate.api.nvidia.com/v1",
     temperature=1.5
  )
 structured_llm = llm.with_structured_output(CanvasResponse, include_raw=True)
