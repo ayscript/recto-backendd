@@ -25,11 +25,11 @@ connection = psycopg.connect(DB_URL, sslmode="require", autocommit=True)
 #     max_new_tokens=2048,  # Adjust based on how much UI code you need generated
 # )
 
-# llm = ChatGoogleGenerativeAI(model="gemini-3-flash-preview", temperature=1.5, max_retries=2)
+llm = ChatGoogleGenerativeAI(model="gemini-3-flash-preview", temperature=1.5, max_retries=2)
 
 # llm = ChatGoogleGenerativeAI(model="gemini-3.1-flash-lite-preview", temperature=1.5, max_retries=2)
 
-llm = ChatGoogleGenerativeAI(model="gemini-3.1-pro-preview", temperature=1.5, max_retries=2)
+# llm = ChatGoogleGenerativeAI(model="gemini-3.1-pro-preview", temperature=1.5, max_retries=2)
 
 class CanvasResponse(BaseModel):
     ai_message: str = Field(
